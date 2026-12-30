@@ -1958,8 +1958,12 @@ function buildTeacherHtmlDocument(
 
 function resolvePreviewLogoSrc(state: ExamState): string {
   if (state.meta.schoolLogoDataUrl) return state.meta.schoolLogoDataUrl;
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return `${window.location.origin}${DEFAULT_SCHOOL_LOGO_PATH}`;
+  if (typeof window !== 'undefined' && window.location?.href) {
+    try {
+      return new URL(DEFAULT_SCHOOL_LOGO_PATH, window.location.href).href;
+    } catch {
+      return DEFAULT_SCHOOL_LOGO_PATH;
+    }
   }
   return DEFAULT_SCHOOL_LOGO_PATH;
 }

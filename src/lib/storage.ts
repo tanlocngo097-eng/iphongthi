@@ -16,7 +16,7 @@ export const SYSTEM_NAME = 'Hệ thống iPhongThi - Quản lí và tra cứu ph
 export const STORAGE_KEY = 'iphongthi_v1';
 export const LEGACY_KEY = 'nvh_exam_manager_v1';
 export const SCHEMA_VERSION = '1.2.0';
-export const DEFAULT_SCHOOL_LOGO_PATH = '/assets/aistudio/logo_9a3e6046.png';
+export const DEFAULT_SCHOOL_LOGO_PATH = './assets/aistudio/logo_9a3e6046.png';
 export const DEFAULT_GRADE_SHIFTS: GradeShiftsMap = {
   '10': 'Chiều',
   '11': 'Sáng',

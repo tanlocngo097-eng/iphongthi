@@ -18,6 +18,7 @@ import { Step4SecretSeating } from './components/Step4SecretSeating';
 import { Step6ScheduleReview } from './components/Step6ScheduleReview';
 import { Step5Export } from './components/Step5Export';
 import { Step6DataSummary } from './components/Step6DataSummary';
+import { PublicLookupView } from './components/PublicLookupView';
 import {
   ConfirmModal,
   ToastStack,
@@ -25,6 +26,22 @@ import {
   type ToastMessage,
   type ToastType,
 } from './components/ToastAndModal';
+
+type HashLookupRoute =
+  | { mode: 'student' | 'teacher'; code: string }
+  | null;
+
+function parseHashLookupRoute(hashValue: string): HashLookupRoute {
+  const cleaned = String(hashValue || '').trim();
+  const match = cleaned.match(/^#\/(hs|gv)\/([^/?#]+)(?:[/?#].*)?$/i);
+  if (!match) return null;
+  const mode = match[1].toLowerCase() === 'hs' ? 'student' : 'teacher';
+  try {
+    return { mode, code: decodeURIComponent(match[2]).trim() };
+  } catch {
+    return { mode, code: match[2].trim() };
+  }
+}
 
 const STEP_TITLES: Record<number, string> = {
   1: 'Nhập dữ liệu',
@@ -50,6 +67,18 @@ function getMaxUnlockedStep(state: ExamState): number {
 }
 
 export default function App() {
+  const [hashRoute, setHashRoute] = useState<HashLookupRoute>(() =>
+    typeof window !== 'undefined' ? parseHashLookupRoute(window.location.hash) : null
+  );
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      setHashRoute(parseHashLookupRoute(window.location.hash));
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
   const lookupViewMode = useMemo<'none' | 'student' | 'teacher'>(() => {
     if (typeof window === 'undefined') return 'none';
     const v = new URLSearchParams(window.location.search).get('view');
@@ -57,7 +86,7 @@ export default function App() {
     if (v === 'tra-cuu-hs' || v === 'tra-cuu') return 'student';
     return 'none';
   }, []);
-  const isStandaloneLookup = lookupViewMode !== 'none';
+  const isStandaloneLookup = hashRoute !== null || lookupViewMode !== 'none';
 
   const [state, setState] = useState<ExamState>(() => {
     const loaded = loadPersistedState();
@@ -242,8 +271,13 @@ export default function App() {
     return '';
   }, [lookupViewMode, state]);
 
-  // Chế độ 2 link tra cứu độc lập (?view=tra-cuu-hs và ?view=tra-cuu-gv)
-  if (isStandaloneLookup) {
+  // Chế độ link tra cứu công khai qua hash routing (#/hs/:code và #/gv/:code) đọc từ Supabase
+  if (hashRoute) {
+    return <PublicLookupView mode={hashRoute.mode} code={hashRoute.code} />;
+  }
+
+  // Chế độ 2 link tra cứu độc lập cũ (?view=tra-cuu-hs và ?view=tra-cuu-gv)
+  if (lookupViewMode !== 'none') {
     return (
       <iframe
         title={
