@@ -1,0 +1,6 @@
+{
+  "name": "iPhongThi — Quản lí và tra cứu phòng thi",
+  "description": "Hệ thống quản lý dữ liệu thí sinh, chia phòng & SBD thông minh, sơ đồ chỗ ngồi kéo thả, phân công giám thị, tra cứu nhanh và xuất biểu mẫu in ấn chuẩn A4/A3 (PDF/Word/Excel) chạy trực tiếp trên trình duyệt.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

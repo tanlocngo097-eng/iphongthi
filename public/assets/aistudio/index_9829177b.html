@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ thống iPhongThi - Quản lí và tra cứu phòng thi</title>
+  <link rel="stylesheet" href="css/style.css?v=3" />
+  <link rel="stylesheet" href="css/print.css?v=3" media="all" />
+  <!-- SheetJS (xlsx) CDN miễn phí để đọc/xuất file Excel -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+  <!-- html2pdf.js CDN miễn phí để xuất PDF trực tiếp (giữ dấu tiếng Việt), tự fallback sang hộp thoại lưu PDF nếu offline -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+</head>
+<body>
+  <!-- Thanh đầu trang ứng dụng (phẳng, gọn, không hiệu ứng thừa) -->
+  <header class="app-header no-print">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">iPT</div>
+        <div class="brand-text">
+          <h1>Hệ thống iPhongThi - Quản lí và tra cứu phòng thi</h1>
+          <div class="brand-sub">Công cụ quản lý, chia phòng, sơ đồ ngồi và tra cứu chạy trực tiếp trên trình duyệt</div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="save-status" class="save-badge" title="Dữ liệu được lưu tạm tự động trên trình duyệt">
+          <span class="save-dot"></span>
+          <span>Đã lưu tạm</span>
+        </span>
+        <button type="button" class="btn btn-header" id="btn-header-export-json" title="Lưu toàn bộ dữ liệu ra file JSON">Lưu JSON</button>
+        <button type="button" class="btn btn-header" id="btn-header-import-json" title="Tải dữ liệu từ file JSON đã lưu">Tải JSON</button>
+        <button type="button" class="btn btn-header btn-header-danger" id="btn-header-reset" title="Xóa toàn bộ dữ liệu để bắt đầu mới">Làm mới</button>
+        <input type="file" id="global-json-input" accept=".json,application/json" hidden />
+      </div>
+    </div>
+
+    <!-- Thanh điều hướng 5 bước tuần tự -->
+    <nav class="stepper-nav" aria-label="Quy trình 5 bước">
+      <div class="stepper-inner">
+        <button type="button" class="step-tab active" data-step="1">
+          <span class="step-num">1</span>
+          <span class="step-meta">
+            <span class="step-title">Dữ liệu thí sinh</span>
+            <span class="step-sub" id="step-sub-1">0 học sinh</span>
+          </span>
+        </button>
+        <button type="button" class="step-tab" data-step="2">
+          <span class="step-num">2</span>
+          <span class="step-meta">
+            <span class="step-title">Chia phòng &amp; SBD</span>
+            <span class="step-sub" id="step-sub-2">Chưa chia phòng</span>
+          </span>
+        </button>
+        <button type="button" class="step-tab" data-step="3">
+          <span class="step-num">3</span>
+          <span class="step-meta">
+            <span class="step-title">Sơ đồ chỗ ngồi</span>
+            <span class="step-sub" id="step-sub-3">Ziczac / Kéo thả</span>
+          </span>
+        </button>
+        <button type="button" class="step-tab" data-step="4">
+          <span class="step-num">4</span>
+          <span class="step-meta">
+            <span class="step-title">Phân công GT</span>
+            <span class="step-sub" id="step-sub-4">0 giáo viên</span>
+          </span>
+        </button>
+        <button type="button" class="step-tab" data-step="5">
+          <span class="step-num">5</span>
+          <span class="step-meta">
+            <span class="step-title">Xuất biểu mẫu</span>
+            <span class="step-sub" id="step-sub-5">PDF / Word / Excel</span>
+          </span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Nội dung chính -->
+  <main class="app-main no-print">
+    <!-- Thanh tra cứu nhanh phòng thi (giữ tương thích #searchInput, #searchBtn, #result & examData.json, schedule.json) -->
+    <section class="lookup-bar" aria-label="Tra cứu nhanh phòng thi">
+      <div class="lookup-row">
+        <label for="searchInput" class="lookup-label">Tra cứu</label>
+        <input
+          type="text"
+          id="searchInput"
+          class="form-control form-control-sm lookup-input"
+          placeholder="Nhập SBD, họ tên, mã HS hoặc lớp..."
+          autocomplete="off"
+        />
+        <button type="button" id="searchBtn" class="btn btn-primary btn-sm">Tìm phòng thi</button>
+        <button type="button" id="lookupClearBtn" class="btn btn-sm" hidden>Xóa</button>
+        <span class="lookup-source" id="lookupSourceLabel">Nguồn: dữ liệu hiện tại</span>
+      </div>
+      <div id="result" class="lookup-result" hidden></div>
+    </section>
+
+    <section id="panel-step-1" class="module-panel active" aria-label="Bước 1: Quản lý dữ liệu đầu vào"></section>
+    <section id="panel-step-2" class="module-panel" aria-label="Bước 2: Cấu hình và chia phòng thi"></section>
+    <section id="panel-step-3" class="module-panel" aria-label="Bước 3: Thiết lập sơ đồ chỗ ngồi"></section>
+    <section id="panel-step-4" class="module-panel" aria-label="Bước 4: Phân công giám thị"></section>
+    <section id="panel-step-5" class="module-panel" aria-label="Bước 5: Xuất biểu mẫu in ấn"></section>
+  </main>
+
+  <!-- Chân trang -->
+  <footer class="app-footer no-print">
+    <div class="footer-inner">
+      <span>Hệ thống iPhongThi - Quản lí và tra cứu phòng thi — Chạy hoàn toàn trên trình duyệt, không gửi dữ liệu ra máy chủ.</span>
+      <span>Tương thích GitHub Pages • Hỗ trợ examData.json &amp; schedule.json</span>
+    </div>
+  </footer>
+
+  <!-- Modal dùng chung -->
+  <div id="app-modal-backdrop" class="modal-backdrop no-print" hidden>
+    <div id="app-modal" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="app-modal-title">
+      <div class="modal-header">
+        <h3 id="app-modal-title">Tiêu đề</h3>
+        <button type="button" class="modal-close" id="app-modal-close" aria-label="Đóng">×</button>
+      </div>
+      <div class="modal-body" id="app-modal-body"></div>
+      <div class="modal-footer" id="app-modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Thông báo nhanh (Toast) -->
+  <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
+
+  <!-- Vùng in ấn chuẩn khổ A4/A3 (chỉ hiện khi in bằng @media print) -->
+  <div id="print-area" class="print-only"></div>
+
+  <!-- Các script JavaScript thuần -->
+  <script src="js/utils.js?v=3"></script>
+  <script src="js/storage.js?v=3"></script>
+  <script src="js/sampleData.js?v=3"></script>
+  <script src="js/module1_students.js?v=3"></script>
+  <script src="js/module2_rooms.js?v=3"></script>
+  <script src="js/module3_seating.js?v=3"></script>
+  <script src="js/module4_proctors.js?v=3"></script>
+  <script src="js/module5_export.js?v=3"></script>
+  <script src="js/lookup.js?v=3"></script>
+  <script src="js/app.js?v=3"></script>
+</body>
+</html>
