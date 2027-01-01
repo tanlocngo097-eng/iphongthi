@@ -89,14 +89,14 @@ export function Step6DataSummary({ state, onNotify, onGoStep }: Props) {
   }> = links
     ? [
         {
-          key: 'student',
-          label: '1. Link tra cứu phòng thi cho học sinh',
-          href: links.studentUrl,
+          key: 'teacher',
+          label: '1. Link tra cứu lịch coi thi cho giáo viên',
+          href: links.teacherUrl,
         },
         {
-          key: 'teacher',
-          label: '2. Link tra cứu lịch coi thi cho giáo viên',
-          href: links.teacherUrl,
+          key: 'student',
+          label: '2. Link tra cứu phòng thi cho học sinh',
+          href: links.studentUrl,
         },
       ]
     : [];
@@ -138,17 +138,17 @@ export function Step6DataSummary({ state, onNotify, onGoStep }: Props) {
           ) : null}
         </div>
       ) : (
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-6">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 py-6">
           {items.map((item) => {
             const isCopied = copiedKey === item.key;
             return (
               <div
                 key={item.key}
-                className="flex flex-col items-stretch gap-2.5 sm:flex-row"
+                className="flex min-w-0 flex-col items-stretch gap-2.5 sm:flex-row"
               >
                 <a
                   href={item.href}
-                  className="flex min-h-[58px] flex-1 items-center gap-3 rounded-xl border border-[var(--border)] bg-white px-3.5 py-2 shadow-sm transition-all hover:border-[var(--primary-line)] hover:shadow-md"
+                  className="flex min-h-[58px] min-w-0 flex-1 items-center gap-3 overflow-hidden rounded-xl border border-[var(--border)] bg-white px-3.5 py-2 shadow-sm transition-all hover:border-[var(--primary-line)] hover:shadow-md"
                 >
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#e0e7ff]">
                     <img
