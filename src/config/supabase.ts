@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { ExamState } from '../types/exam';
 import { buildLookupDataPayload } from '../lib/lookupPackage';
+import { sanitizeLogoDataUrl } from '../lib/storage';
 import { stripAccents } from '../lib/utils';
 
 export const SUPABASE_URL = 'https://jqbxxqngirzpufukwlxc.supabase.co';
@@ -43,6 +44,7 @@ export interface ExamLookupRow {
   school_name: string;
   exam_name: string;
   school_year: string;
+  school_logo: string | null;
   student_data: PublicStudentRecord[];
   teacher_data: PublicTeacherRecord[];
 }
@@ -137,8 +139,16 @@ function getTimeSortKey(timeString: string): string {
  * Chuyển đổi dữ liệu kỳ thi thành bản ghi công khai đưa lên Supabase.
  * TUYỆT ĐỐI KHÔNG chứa sơ đồ chỗ ngồi bí mật (layout), thông tin miễn thi/khuyết tật, ngày sinh hay mã HS nội bộ.
  */
-export function buildSupabaseLookupRecord(state: ExamState, code: string): ExamLookupRow {
+export function buildSupabaseLookupRecord(
+  state: ExamState,
+  code: string,
+  schoolLogoOverride?: string | null
+): ExamLookupRow {
   const payload = buildLookupDataPayload(state, { inlineFloorMapImage: false });
+  const schoolLogo =
+    schoolLogoOverride !== undefined
+      ? sanitizeLogoDataUrl(schoolLogoOverride)
+      : sanitizeLogoDataUrl(state.meta.schoolLogoDataUrl);
 
   // 1. Dữ liệu học sinh: CHỈ gồm SBD, họ tên, lớp, môn, ngày, giờ, phòng thi
   const studentData: PublicStudentRecord[] = payload.examData.map((rec) => {
@@ -193,6 +203,7 @@ export function buildSupabaseLookupRecord(state: ExamState, code: string): ExamL
     school_name: String(state.meta.school || '').trim(),
     exam_name: String(state.meta.examName || '').trim(),
     school_year: String(state.meta.schoolYear || '').trim(),
+    school_logo: schoolLogo,
     student_data: studentData,
     teacher_data: teacherData,
   };
@@ -207,6 +218,7 @@ export async function saveExamLookupToSupabase(
       school_name: record.school_name,
       exam_name: record.exam_name,
       school_year: record.school_year,
+      school_logo: sanitizeLogoDataUrl(record.school_logo),
       student_data: record.student_data,
       teacher_data: record.teacher_data,
     });
@@ -233,7 +245,7 @@ export async function fetchExamLookupFromSupabase(
   try {
     const { data, error } = await supabase
       .from(EXAM_LOOKUPS_TABLE)
-      .select('code, school_name, exam_name, school_year, student_data, teacher_data')
+      .select('code, school_name, exam_name, school_year, school_logo, student_data, teacher_data')
       .eq('code', cleanCode)
       .limit(1)
       .maybeSingle();
@@ -252,6 +264,7 @@ export async function fetchExamLookupFromSupabase(
         school_name: String(data.school_name || ''),
         exam_name: String(data.exam_name || ''),
         school_year: String(data.school_year || ''),
+        school_logo: sanitizeLogoDataUrl(data.school_logo),
         student_data: Array.isArray(data.student_data)
           ? (data.student_data as PublicStudentRecord[])
           : [],

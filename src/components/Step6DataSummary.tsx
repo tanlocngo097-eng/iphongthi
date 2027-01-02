@@ -7,7 +7,11 @@ import {
   createExamCode,
   saveExamLookupToSupabase,
 } from '../config/supabase';
-import { DEFAULT_SCHOOL_LOGO_PATH } from '../lib/storage';
+import {
+  DEFAULT_SCHOOL_LOGO_PATH,
+  resizeImageDataUrl,
+  sanitizeLogoDataUrl,
+} from '../lib/storage';
 
 interface Props {
   state: ExamState;
@@ -21,12 +25,16 @@ export function Step6DataSummary({ state, onNotify, onGoStep }: Props) {
   const [examCode, setExamCode] = useState('');
   const [copiedKey, setCopiedKey] = useState<'student' | 'teacher' | null>(null);
 
+  const [failedLogoSrc, setFailedLogoSrc] = useState<string | null>(null);
+
   const links = useMemo(
     () => (examCode ? buildPublicLookupLinks(examCode) : null),
     [examCode]
   );
 
-  const logoSrc = state.meta.schoolLogoDataUrl || DEFAULT_SCHOOL_LOGO_PATH;
+  const customLogo = sanitizeLogoDataUrl(state.meta.schoolLogoDataUrl);
+  const logoSrc =
+    customLogo && customLogo !== failedLogoSrc ? customLogo : DEFAULT_SCHOOL_LOGO_PATH;
 
   const handleGenerateLinks = async () => {
     if (saving) return;
@@ -34,8 +42,17 @@ export function Step6DataSummary({ state, onNotify, onGoStep }: Props) {
     setErrorMsg('');
 
     try {
+      let compactLogo: string | null = customLogo;
+      if (compactLogo) {
+        try {
+          compactLogo = sanitizeLogoDataUrl(await resizeImageDataUrl(compactLogo));
+        } catch {
+          // Keep sanitized existing data URL if canvas resize fails
+        }
+      }
+
       const code = createExamCode(state);
-      const record = buildSupabaseLookupRecord(state, code);
+      const record = buildSupabaseLookupRecord(state, code, compactLogo);
       const res = await saveExamLookupToSupabase(record);
 
       if (!res.ok) {
@@ -148,6 +165,8 @@ export function Step6DataSummary({ state, onNotify, onGoStep }: Props) {
               >
                 <a
                   href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="flex min-h-[58px] min-w-0 flex-1 items-center gap-3 overflow-hidden rounded-xl border border-[var(--border)] bg-white px-3.5 py-2 shadow-sm transition-all hover:border-[var(--primary-line)] hover:shadow-md"
                 >
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#e0e7ff]">
@@ -155,6 +174,9 @@ export function Step6DataSummary({ state, onNotify, onGoStep }: Props) {
                       src={logoSrc}
                       alt="Logo trường"
                       className="h-7 w-7 object-contain"
+                      onError={() => {
+                        if (logoSrc !== DEFAULT_SCHOOL_LOGO_PATH) setFailedLogoSrc(logoSrc);
+                      }}
                     />
                   </div>
                   <div className="min-w-0 flex-1 text-left">

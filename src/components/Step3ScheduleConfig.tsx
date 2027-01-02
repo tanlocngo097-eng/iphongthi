@@ -10,7 +10,11 @@ import {
   isoToDisplayDate,
   makeDeptExamKey,
 } from '../lib/subjectRooms';
-import { DEFAULT_GRADE_SHIFTS, DEFAULT_SCHOOL_LOGO_PATH } from '../lib/storage';
+import {
+  DEFAULT_GRADE_SHIFTS,
+  DEFAULT_SCHOOL_LOGO_PATH,
+  resizeLogoFileToDataUrl,
+} from '../lib/storage';
 import { stripAccents } from '../lib/utils';
 
 interface Props {
@@ -178,31 +182,17 @@ export function Step3ScheduleConfig({ state, updateState, onNotify, onGoStep }: 
       onNotify('Vui lòng chọn tệp ảnh (.png, .jpg, .webp, .svg).', 'warning');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = typeof reader.result === 'string' ? reader.result : '';
-      if (!src) return;
-      const img = new Image();
-      img.onload = () => {
-        const maxSide = 256;
-        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
-        const w = Math.max(1, Math.round((img.width || 1) * scale));
-        const h = Math.max(1, Math.round((img.height || 1) * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, w, h);
+    resizeLogoFileToDataUrl(file)
+      .then((dataUrl) => {
         updateState((prev) => ({
           ...prev,
-          meta: { ...prev.meta, schoolLogoDataUrl: canvas.toDataURL('image/png') },
+          meta: { ...prev.meta, schoolLogoDataUrl: dataUrl },
         }));
-        onNotify('Đã cập nhật logo trường.', 'success');
-      };
-      img.src = src;
-    };
-    reader.readAsDataURL(file);
+        onNotify('Đã cập nhật logo trường (tối ưu tối đa 160×160px).', 'success');
+      })
+      .catch(() => {
+        onNotify('Không đọc được ảnh logo. Hãy thử tệp PNG hoặc JPG khác.', 'error');
+      });
   };
 
   return (

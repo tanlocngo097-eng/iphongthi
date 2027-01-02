@@ -5,7 +5,11 @@ import {
   type ExamLookupRow,
   type PublicStudentRecord,
 } from '../config/supabase';
-import { DEFAULT_SCHOOL_LOGO_PATH, SYSTEM_NAME } from '../lib/storage';
+import {
+  DEFAULT_SCHOOL_LOGO_PATH,
+  SYSTEM_NAME,
+  sanitizeLogoDataUrl,
+} from '../lib/storage';
 import { stripAccents } from '../lib/utils';
 
 interface Props {
@@ -34,12 +38,14 @@ export function PublicLookupView({ mode, code }: Props) {
 
   const [filterDate, setFilterDate] = useState('');
   const [filterPeriod, setFilterPeriod] = useState('');
+  const [logoLoadFailed, setLogoLoadFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
     setRecord(null);
+    setLogoLoadFailed(false);
     setSelectedStudent(null);
     setStudentChoices([]);
     setStudentMessage('');
@@ -162,6 +168,10 @@ export function PublicLookupView({ mode, code }: Props) {
     stripAccents(submittedQuery) || filterDate || filterPeriod
   );
 
+  const syncedLogo = sanitizeLogoDataUrl(record?.school_logo);
+  const logoSrc =
+    !logoLoadFailed && syncedLogo ? syncedLogo : DEFAULT_SCHOOL_LOGO_PATH;
+
   return (
     <div
       className={`min-h-screen w-full px-3.5 py-5 sm:py-8 ${
@@ -177,9 +187,12 @@ export function PublicLookupView({ mode, code }: Props) {
         <div className="mb-5 flex items-center gap-3.5">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-[#e0e7ff]">
             <img
-              src={DEFAULT_SCHOOL_LOGO_PATH}
+              src={logoSrc}
               alt="Logo trường"
               className="h-11 w-11 object-contain"
+              onError={() => {
+                if (logoSrc !== DEFAULT_SCHOOL_LOGO_PATH) setLogoLoadFailed(true);
+              }}
             />
           </div>
           <div className="min-w-0">

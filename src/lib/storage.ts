@@ -17,6 +17,74 @@ export const STORAGE_KEY = 'iphongthi_v1';
 export const LEGACY_KEY = 'nvh_exam_manager_v1';
 export const SCHEMA_VERSION = '1.2.0';
 export const DEFAULT_SCHOOL_LOGO_PATH = './assets/aistudio/logo_9a3e6046.png';
+export const MAX_SCHOOL_LOGO_SIDE = 160;
+
+const SAFE_LOGO_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
+export function sanitizeLogoDataUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return SAFE_LOGO_DATA_URL_RE.test(trimmed) ? trimmed : null;
+}
+
+export function resizeImageDataUrl(
+  src: string,
+  maxSide = MAX_SCHOOL_LOGO_SIDE
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const naturalW = img.naturalWidth || img.width || 1;
+        const naturalH = img.naturalHeight || img.height || 1;
+        const scale = Math.min(1, maxSide / Math.max(naturalW, naturalH));
+        const w = Math.max(1, Math.round(naturalW * scale));
+        const h = Math.max(1, Math.round(naturalH * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas context unavailable'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        const webp = canvas.toDataURL('image/webp', 0.85);
+        const png = canvas.toDataURL('image/png');
+        const chosen =
+          webp.startsWith('data:image/webp;base64,') && webp.length < png.length
+            ? webp
+            : png;
+        resolve(chosen);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => reject(new Error('Failed to decode logo image'));
+    img.src = src;
+  });
+}
+
+export function resizeLogoFileToDataUrl(
+  file: File,
+  maxSide = MAX_SCHOOL_LOGO_SIDE
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = typeof reader.result === 'string' ? reader.result : '';
+      if (!src) {
+        reject(new Error('Empty image data'));
+        return;
+      }
+      resizeImageDataUrl(src, maxSide).then(resolve, reject);
+    };
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export const DEFAULT_GRADE_SHIFTS: GradeShiftsMap = {
   '10': 'Chiều',
   '11': 'Sáng',

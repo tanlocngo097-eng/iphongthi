@@ -20,6 +20,7 @@ import {
   DEFAULT_SCHOOL_LOGO_PATH,
   createDefaultSessions,
   formatSessionLabel,
+  resizeLogoFileToDataUrl,
 } from '../lib/storage';
 import { compareVN, normalizeSpaces, uid } from '../lib/utils';
 import { SubjectMatrixCard } from './SubjectMatrixCard';
@@ -94,35 +95,17 @@ export function Step2Rooms({
       onNotify('Vui lòng chọn tệp ảnh (.png, .jpg, .webp, .svg).', 'warning');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = typeof reader.result === 'string' ? reader.result : '';
-      if (!src) return;
-      const img = new Image();
-      img.onload = () => {
-        const maxSide = 256;
-        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
-        const w = Math.max(1, Math.round((img.width || 1) * scale));
-        const h = Math.max(1, Math.round((img.height || 1) * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, w, h);
-        const dataUrl = canvas.toDataURL('image/png');
+    resizeLogoFileToDataUrl(file)
+      .then((dataUrl) => {
         updateState((prev) => ({
           ...prev,
           meta: { ...prev.meta, schoolLogoDataUrl: dataUrl },
         }));
-        onNotify('Đã cập nhật logo trường (đã tối ưu dung lượng).', 'success');
-      };
-      img.onerror = () => {
+        onNotify('Đã cập nhật logo trường (tối ưu tối đa 160×160px).', 'success');
+      })
+      .catch(() => {
         onNotify('Không đọc được ảnh logo. Hãy thử tệp PNG hoặc JPG khác.', 'error');
-      };
-      img.src = src;
-    };
-    reader.readAsDataURL(file);
+      });
   };
 
   const handleGradeShiftChange = (grade: GradeKey, shift: SessionPeriod) => {
