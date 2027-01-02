@@ -17,10 +17,10 @@ import {
 } from '../lib/allocation';
 import {
   DEFAULT_GRADE_SHIFTS,
-  DEFAULT_SCHOOL_LOGO_PATH,
   createDefaultSessions,
   formatSessionLabel,
   resizeLogoFileToDataUrl,
+  sanitizeLogoDataUrl,
 } from '../lib/storage';
 import { compareVN, normalizeSpaces, uid } from '../lib/utils';
 import { SubjectMatrixCard } from './SubjectMatrixCard';
@@ -420,6 +420,7 @@ export function Step2Rooms({
                 <input
                   type="text"
                   className="form-control form-control-sm"
+                  placeholder="vd: TRƯỜNG THPT ..."
                   value={meta.school}
                   onChange={(e) =>
                     updateState((prev) => ({ ...prev, meta: { ...prev.meta, school: e.target.value } }))
@@ -431,6 +432,7 @@ export function Step2Rooms({
                 <input
                   type="text"
                   className="form-control form-control-sm"
+                  placeholder="vd: KIỂM TRA CUỐI KỲ I"
                   value={meta.examName}
                   onChange={(e) =>
                     updateState((prev) => ({
@@ -484,52 +486,71 @@ export function Step2Rooms({
             <div className="mt-3 grid grid-cols-1 gap-3 rounded-md border border-[var(--border)] bg-[#f8fafc] p-3 lg:grid-cols-12">
               {/* Logo trường */}
               <div className="flex items-center gap-3 lg:col-span-4">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border)] bg-white p-1">
-                  <img
-                    src={meta.schoolLogoDataUrl || DEFAULT_SCHOOL_LOGO_PATH}
-                    alt="Logo trường"
-                    className="h-full w-full object-contain"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[12px] font-semibold text-[var(--primary)]">
-                    Logo trường (hiển thị trang tra cứu)
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <input
-                      ref={logoInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                      className="hidden"
-                      onChange={handleLogoUpload}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => logoInputRef.current?.click()}
-                      className="btn btn-sm whitespace-nowrap"
-                    >
-                      <ImagePlus className="h-3.5 w-3.5" />
-                      Tải logo
-                    </button>
-                    {meta.schoolLogoDataUrl ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateState((prev) => ({
-                            ...prev,
-                            meta: { ...prev.meta, schoolLogoDataUrl: '' },
-                          }));
-                          onNotify('Đã đặt lại logo mặc định.', 'info');
-                        }}
-                        className="btn btn-sm whitespace-nowrap"
-                        title="Quay về logo mặc định"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Mặc định
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
+                {(() => {
+                  const customLogo = sanitizeLogoDataUrl(meta.schoolLogoDataUrl);
+                  return (
+                    <>
+                      {customLogo ? (
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border)] bg-white p-1">
+                          <img
+                            src={customLogo}
+                            alt="Logo trường"
+                            className="h-full w-full object-contain"
+                          />
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => logoInputRef.current?.click()}
+                          className="flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-dashed border-[#94a3b8] bg-white text-[#64748b] transition-colors hover:border-[var(--primary)] hover:bg-[#eff6ff] hover:text-[var(--primary)]"
+                          title="Tải logo trường"
+                          aria-label="Tải logo trường"
+                        >
+                          <ImagePlus className="h-5 w-5" />
+                        </button>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[12px] font-semibold text-[var(--primary)]">
+                          Logo trường (hiển thị trang tra cứu)
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <input
+                            ref={logoInputRef}
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                            className="hidden"
+                            onChange={handleLogoUpload}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => logoInputRef.current?.click()}
+                            className="btn btn-sm whitespace-nowrap"
+                          >
+                            <ImagePlus className="h-3.5 w-3.5" />
+                            {customLogo ? 'Đổi logo' : 'Tải logo'}
+                          </button>
+                          {customLogo ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateState((prev) => ({
+                                  ...prev,
+                                  meta: { ...prev.meta, schoolLogoDataUrl: '' },
+                                }));
+                                onNotify('Đã xóa logo trường.', 'info');
+                              }}
+                              className="btn btn-sm whitespace-nowrap"
+                              title="Xóa logo trường"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              Xóa logo
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
 
               {/* Số phòng hiện có của trường */}

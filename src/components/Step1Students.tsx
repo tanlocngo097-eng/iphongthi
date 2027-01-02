@@ -22,6 +22,7 @@ import type {
   StudentColumnMapping,
 } from '../types/exam';
 import { getSampleProctors, getSampleStudents } from '../lib/sampleData';
+import { formatParsedNoteSummary, parseStudentNoteTags } from '../lib/noteTags';
 import {
   compareVN,
   detectProctorColumnMapping,
@@ -215,6 +216,7 @@ export function Step1Students({
     note: -1,
   });
   const [mapperMode, setMapperMode] = useState<'append' | 'replace'>('append');
+  const [mergeTrailingNoteCols, setMergeTrailingNoteCols] = useState(true);
 
   // Student form draft
   const [formDraft, setFormDraft] = useState({
@@ -311,6 +313,7 @@ export function Step1Students({
     setMapperHeaderIdx(headerIdx);
     setMapperMapping(buildMappingForSheet(rows, headerIdx));
     setMapperMode(defaultMode);
+    setMergeTrailingNoteCols(true);
     setMapperOpen(true);
   };
 
@@ -353,6 +356,17 @@ export function Step1Students({
     }
 
     const rows = mapperWorkbook.sheets[mapperSheet] || [];
+    const colCount = Math.max(1, ...rows.slice(0, 30).map((r) => r.length));
+    const usedCols = new Set<number>(
+      Object.values(mapperMapping).filter((idx) => typeof idx === 'number' && idx >= 0)
+    );
+    const extraNoteCols: number[] = [];
+    if (mergeTrailingNoteCols && mapperMapping.note >= 0) {
+      for (let ci = mapperMapping.note + 1; ci < colCount; ci += 1) {
+        if (!usedCols.has(ci)) extraNoteCols.push(ci);
+      }
+    }
+
     const dataStart = mapperHeaderIdx >= 0 ? mapperHeaderIdx + 1 : 0;
     const imported: Student[] = [];
     const discoveredCombos = new Set<string>(state.subjectCombos);
@@ -380,8 +394,17 @@ export function Step1Students({
         mapperMapping.className >= 0
           ? normalizeSpaces(r[mapperMapping.className]).toUpperCase()
           : '';
-      const note = mapperMapping.note >= 0 ? normalizeSpaces(r[mapperMapping.note]) : '';
-      const noteNorm = stripAccents(note);
+      const noteParts: string[] = [];
+      if (mapperMapping.note >= 0) {
+        const primaryNote = normalizeSpaces(r[mapperMapping.note]);
+        if (primaryNote) noteParts.push(primaryNote);
+        extraNoteCols.forEach((ci) => {
+          const extraVal = normalizeSpaces(r[ci]);
+          if (extraVal) noteParts.push(extraVal);
+        });
+      }
+      const note = noteParts.join(', ');
+      const tags = parseStudentNoteTags(note);
       let comboRaw =
         mapperMapping.subjectCombo >= 0
           ? normalizeSpaces(r[mapperMapping.subjectCombo])
@@ -405,18 +428,11 @@ export function Step1Students({
         className,
         subjectCombo: comboRaw,
         note,
-        isExempt: noteNorm.includes('mien thi') || noteNorm.includes('bao luu'),
-        isDisability:
-          Boolean(noteNorm) &&
-          (noteNorm.includes('khuyet tat') ||
-            noteNorm.includes('kho khan di chuyen') ||
-            noteNorm.includes('kho khan trong di chuyen') ||
-            noteNorm.includes('di lai kho') ||
-            noteNorm.includes('xe lan') ||
-            noteNorm.includes('chan thuong') ||
-            noteNorm.includes('gay chan') ||
-            noteNorm.includes('tang 1') ||
-            noteNorm.includes('uu tien t1')),
+        isExempt: tags.isExempt,
+        isDisability: tags.needsGroundFloor,
+        needsGroundFloor: tags.needsGroundFloor,
+        otherLanguages: tags.otherLanguages,
+        extraSubjects: tags.extraSubjects,
         roomId: '',
         sbd: '',
       });
@@ -723,6 +739,10 @@ export function Step1Students({
       return;
     }
     const split = splitVietnameseName(rawName);
+    const cleanedNote = normalizeSpaces(formDraft.note);
+    const noteTags = parseStudentNoteTags(cleanedNote);
+    const needsFloor1 = Boolean(formDraft.isDisability || noteTags.needsGroundFloor);
+    const exemptFlag = Boolean(formDraft.isExempt || noteTags.isExempt);
     updateState((prev) => {
       if (editingStudent) {
         const nextStudents = prev.students.map((s) =>
@@ -737,15 +757,18 @@ export function Step1Students({
                 gender: formDraft.gender,
                 className,
                 subjectCombo: formDraft.subjectCombo,
-                note: normalizeSpaces(formDraft.note),
-                isDisability: formDraft.isDisability,
-                isExempt: formDraft.isExempt,
-                roomId: formDraft.isExempt ? '' : s.roomId,
-                sbd: formDraft.isExempt ? '' : s.sbd,
+                note: cleanedNote,
+                isDisability: needsFloor1,
+                needsGroundFloor: needsFloor1,
+                otherLanguages: noteTags.otherLanguages,
+                extraSubjects: noteTags.extraSubjects,
+                isExempt: exemptFlag,
+                roomId: exemptFlag ? '' : s.roomId,
+                sbd: exemptFlag ? '' : s.sbd,
               }
             : s
         );
-        const nextRooms = formDraft.isExempt
+        const nextRooms = exemptFlag
           ? prev.rooms.map((r) => ({
               ...r,
               studentIds: r.studentIds.filter((id) => id !== editingStudent.id),
@@ -771,9 +794,12 @@ export function Step1Students({
         gender: formDraft.gender,
         className,
         subjectCombo: formDraft.subjectCombo,
-        note: normalizeSpaces(formDraft.note),
-        isDisability: formDraft.isDisability,
-        isExempt: formDraft.isExempt,
+        note: cleanedNote,
+        isDisability: needsFloor1,
+        needsGroundFloor: needsFloor1,
+        otherLanguages: noteTags.otherLanguages,
+        extraSubjects: noteTags.extraSubjects,
+        isExempt: exemptFlag,
         roomId: '',
         sbd: '',
       };
@@ -811,6 +837,31 @@ export function Step1Students({
   const mapperSampleRow = mapperRows[mapperHeaderIdx >= 0 ? mapperHeaderIdx + 1 : 0] || [];
   const mapperDataStart = mapperHeaderIdx >= 0 ? mapperHeaderIdx + 1 : 0;
   const mapperPreview = mapperRows.slice(mapperDataStart, mapperDataStart + 5);
+  const mapperTrailingNoteCols = (() => {
+    if (mapperMapping.note < 0) return [] as number[];
+    const used = new Set<number>(
+      Object.values(mapperMapping).filter((idx) => typeof idx === 'number' && idx >= 0)
+    );
+    const cols: number[] = [];
+    for (let ci = mapperMapping.note + 1; ci < mapperColCount; ci += 1) {
+      if (!used.has(ci)) cols.push(ci);
+    }
+    return cols;
+  })();
+  const mapperPreviewTagSummaries = mapperPreview.map((r) => {
+    if (mapperMapping.note < 0) return '';
+    const parts: string[] = [];
+    const primary = normalizeSpaces(r[mapperMapping.note]);
+    if (primary) parts.push(primary);
+    if (mergeTrailingNoteCols) {
+      mapperTrailingNoteCols.forEach((ci) => {
+        const extraVal = normalizeSpaces(r[ci]);
+        if (extraVal) parts.push(extraVal);
+      });
+    }
+    return formatParsedNoteSummary(parseStudentNoteTags(parts.join(', ')));
+  });
+  const hasAnyPreviewTags = mapperPreviewTagSummaries.some(Boolean);
 
   const renderColSelect = (field: keyof StudentColumnMapping, label: string) => (
     <div className="form-group" key={field}>
@@ -1231,12 +1282,26 @@ export function Step1Students({
             <div className="grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
               {renderColSelect('fullName', '1. Họ và tên')}
               {renderColSelect('className', '2. Lớp đang học')}
-              {renderColSelect('note', '3. Ghi chú (Khó khăn trong di chuyển)')}
+              {renderColSelect('note', '3. Ghi chú (Tầng 1 / NN khác)')}
               {renderColSelect('gender', 'Giới tính (Nam / Nữ — tùy chọn)')}
             </div>
 
+            {mapperTrailingNoteCols.length > 0 && (
+              <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#bfdbfe] bg-[#eff6ff] px-3 py-1.5 text-[12.5px] text-[#1e3a8a]">
+                <input
+                  type="checkbox"
+                  checked={mergeTrailingNoteCols}
+                  onChange={(e) => setMergeTrailingNoteCols(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--primary)]"
+                />
+                <span>
+                  Tự động gộp thêm {mapperTrailingNoteCols.map((ci) => `Cột ${ci + 1}`).join(', ')} vào trường <strong>Ghi chú</strong> (nối bằng dấu <code>, </code>)
+                </span>
+              </label>
+            )}
+
             <div className="mt-2.5 rounded-md border border-[var(--border)] bg-[#f8fafc] px-3 py-2 text-[12.5px] leading-relaxed text-[#334155]">
-              <strong>Hướng dẫn cột Ghi chú:</strong> Để trống nếu không có học sinh đặc biệt. Ghi rõ <em>Khó khăn trong di chuyển</em> để ưu tiên xếp phòng Tầng 1. Nếu có ít thí sinh thi ngoại ngữ khác (<em>Tiếng Pháp, Tiếng Trung, Tiếng Hàn, Tiếng Nhật, Tiếng Đức, Tiếng Nga...</em>), điền tên môn đó vào cột <strong>Ghi chú</strong> để hệ thống tự tách phòng riêng khỏi Tiếng Anh (nếu số lượng nhiều hoặc muốn môn độc lập, bấm <strong>[+ Thêm môn]</strong> ở Bước 2).
+              <strong>Hướng dẫn cột Ghi chú:</strong> Có thể ghi nhiều nhãn ngăn cách bằng dấu phẩy hoặc nhiều cột phía sau (vd: <em>khó khăn trong di chuyển | Tiếng Hoa</em>). Ghi <em>Khó khăn trong di chuyển</em> để ưu tiên xếp phòng Tầng 1 cho mọi môn thi; ghi tên ngoại ngữ khác (<em>Tiếng Pháp, Tiếng Trung, Tiếng Hoa, Tiếng Hàn, Tiếng Nhật, Tiếng Đức, Tiếng Nga...</em>) để tách phòng riêng khỏi Tiếng Anh (nếu số lượng nhiều hoặc muốn môn độc lập, bấm <strong>[+ Thêm môn]</strong> ở Bước 2).
             </div>
 
             <details className="mt-2.5 rounded-md border border-[var(--border)] bg-white px-3 py-2">
@@ -1287,6 +1352,7 @@ export function Step1Students({
                     {Array.from({ length: mapperColCount }, (_, i) => (
                       <th key={i}>Cột {i + 1}</th>
                     ))}
+                    {hasAnyPreviewTags && <th>Nhận diện</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -1300,6 +1366,13 @@ export function Step1Students({
                             : String(r[ci] ?? '')}
                         </td>
                       ))}
+                      {hasAnyPreviewTags && (
+                        <td className="text-[12px] font-medium text-[var(--primary)]">
+                          {mapperPreviewTagSummaries[ri]
+                            ? `Nhận diện: ${mapperPreviewTagSummaries[ri]}`
+                            : '—'}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

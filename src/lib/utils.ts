@@ -331,6 +331,23 @@ export function parseProctorDutyRole(raw: unknown): ProctorDutyRole | undefined 
   return undefined;
 }
 
+export type PastedDelimiter = '\t' | '|' | ';' | ',' | null;
+
+export function detectPastedDelimiter(text: string): PastedDelimiter {
+  const rawLines = String(text || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n')
+    .filter((line) => line.trim() !== '');
+  if (!rawLines.length) return null;
+
+  if (rawLines.some((l) => l.includes('\t'))) return '\t';
+  if (rawLines.some((l) => l.includes('|'))) return '|';
+  if (rawLines.some((l) => l.includes(';'))) return ';';
+  if (rawLines.some((l) => l.includes(','))) return ',';
+  return null;
+}
+
 export function parsePastedTable(text: string): string[][] {
   const rawLines = String(text || '')
     .replace(/\r\n/g, '\n')
@@ -339,13 +356,23 @@ export function parsePastedTable(text: string): string[][] {
     .filter((line) => line.trim() !== '');
   if (!rawLines.length) return [];
 
-  if (rawLines.some((l) => l.includes('\t'))) {
+  const delimiter = detectPastedDelimiter(text);
+  if (delimiter === '\t') {
     return rawLines.map((line) => line.split('\t').map((c) => normalizeSpaces(c)));
   }
-  if (rawLines.some((l) => l.includes(';'))) {
+  if (delimiter === '|') {
+    return rawLines.map((line) => {
+      let cleaned = line.trim();
+      if (cleaned.startsWith('|') && cleaned.endsWith('|') && cleaned.length >= 2) {
+        cleaned = cleaned.slice(1, -1);
+      }
+      return cleaned.split('|').map((c) => normalizeSpaces(c));
+    });
+  }
+  if (delimiter === ';') {
     return rawLines.map((line) => line.split(';').map((c) => normalizeSpaces(c)));
   }
-  if (rawLines.some((l) => l.includes(','))) {
+  if (delimiter === ',') {
     return rawLines.map((line) =>
       line.split(',').map((c) => normalizeSpaces(c.replace(/^"|"$/g, '')))
     );

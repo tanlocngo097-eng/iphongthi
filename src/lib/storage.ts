@@ -460,8 +460,8 @@ export function createDefaultState(): ExamState {
     meta: {
       systemName: SYSTEM_NAME,
       department: 'SỞ GD&ĐT TP. CẦN THƠ',
-      school: 'TRƯỜNG THPT NGUYỄN VIỆT HỒNG',
-      examName: 'KIỂM TRA CUỐI KỲ I',
+      school: '',
+      examName: '',
       schoolYear: `${yyyy} - ${yyyy + 1}`,
       examDate: dateStr,
       location: 'Cần Thơ',
@@ -630,9 +630,9 @@ function mergeState(parsed: Partial<ExamState>): ExamState {
       ...(parsed.meta || {}),
       systemName: SYSTEM_NAME,
       examName:
-        typeof parsed.meta?.examName === 'string' && parsed.meta.examName.trim()
+        typeof parsed.meta?.examName === 'string'
           ? parsed.meta.examName.replace(/^KỲ THI KIỂM TRA\s+/i, 'KIỂM TRA ')
-          : base.meta.examName,
+          : '',
       preparerName: parsed.meta?.preparerName ?? '',
       signerTitle: parsed.meta?.signerTitle || 'HIỆU TRƯỞNG',
       signerSubTitle: parsed.meta?.signerSubTitle ?? '',

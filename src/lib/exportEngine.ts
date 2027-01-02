@@ -771,14 +771,14 @@ function formatDayMonthShort(ddmmyyyy: string): string {
 }
 
 function buildProctorTableTitle(meta: ExamMeta): string {
-  const rawExam = (meta.examName || 'CUỐI KỲ I').trim().toUpperCase();
+  const rawExam = (meta.examName || '').trim().toUpperCase();
   const cleanExam = rawExam
     .replace(/^KỲ THI KIỂM TRA\s+/i, '')
     .replace(/^KIỂM TRA\s+/i, '');
   const cleanYear = (meta.schoolYear || '').replace(/\s*-\s*/g, '-').toUpperCase();
-  return `BẢNG PHÂN CÔNG ĐIỀU HÀNH VÀ GIÁM THỊ COI KIỂM TRA ${cleanExam}${
-    cleanYear ? ` - NĂM HỌC ${cleanYear}` : ''
-  }`;
+  return `BẢNG PHÂN CÔNG ĐIỀU HÀNH VÀ GIÁM THỊ COI KIỂM TRA${
+    cleanExam ? ` ${cleanExam}` : ''
+  }${cleanYear ? ` - NĂM HỌC ${cleanYear}` : ''}`;
 }
 
 function resolveShiftProctorPlan(state: ExamState) {

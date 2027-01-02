@@ -19,6 +19,7 @@ import {
   formatSessionLabel,
   parseSubjectsList,
 } from './storage';
+import { isOtherForeignLanguageLabel, parseStudentNoteTags } from './noteTags';
 import { compareVN, sortStudentsVN, stripAccents, uid } from './utils';
 
 export const DEFAULT_COMPULSORY_SUBJECTS: string[] = ['Toán', 'Ngữ văn', 'Lịch sử', 'Tiếng Anh'];
@@ -179,82 +180,53 @@ function listDatesInclusive(startIso: string, endIso: string, skipSundays = true
   return out;
 }
 
-const NOTE_LANGUAGE_MATCHERS: Array<{ subject: string; patterns: RegExp[] }> = [
-  {
-    subject: 'Tiếng Pháp',
-    patterns: [
-      /\btieng\s+phap\b/,
-      /\bchuyen\s+phap\b/,
-      /\bphap\s+ngu\b/,
-      /(?:^|[^a-z])t\.?\s*phap(?:\b|$)/,
-      /\bphap\b/,
-    ],
-  },
-  {
-    subject: 'Tiếng Trung',
-    patterns: [
-      /\btieng\s+trung\b/,
-      /\bchuyen\s+trung\b/,
-      /\btieng\s+hoa\b/,
-      /\bhoa\s+ngu\b/,
-      /\btrung\s+quoc\b/,
-      /(?:^|[^a-z])t\.?\s*trung(?:\b|$)/,
-    ],
-  },
-  {
-    subject: 'Tiếng Nhật',
-    patterns: [
-      /\btieng\s+nhat\b/,
-      /\bchuyen\s+nhat\b/,
-      /\bnhat\s+ngu\b/,
-      /\bnhat\s+ban\b/,
-      /(?:^|[^a-z])t\.?\s*nhat(?:\b|$)/,
-    ],
-  },
-  {
-    subject: 'Tiếng Hàn',
-    patterns: [
-      /\btieng\s+han\b/,
-      /\bchuyen\s+han\b/,
-      /\bhan\s+ngu\b/,
-      /\bhan\s+quoc\b/,
-      /(?:^|[^a-z])t\.?\s*han(?:\b|$)/,
-    ],
-  },
-  {
-    subject: 'Tiếng Đức',
-    patterns: [
-      /\btieng\s+duc\b/,
-      /\bchuyen\s+duc\b/,
-      /\bduc\s+ngu\b/,
-      /(?:^|[^a-z])t\.?\s*duc(?:\b|$)/,
-    ],
-  },
-  {
-    subject: 'Tiếng Nga',
-    patterns: [
-      /\btieng\s+nga\b/,
-      /\bchuyen\s+nga\b/,
-      /\bnga\s+ngu\b/,
-      /(?:^|[^a-z])t\.?\s*nga(?:\b|$)/,
-    ],
-  },
-];
+/**
+ * Kiểm tra học sinh có cần ưu tiên phòng Tầng 1 (áp dụng cho TẤT CẢ các môn thi).
+ */
+export function studentNeedsGroundFloor(s: Student): boolean {
+  return Boolean(
+    s.isDisability || s.needsGroundFloor || parseStudentNoteTags(s.note || '').needsGroundFloor
+  );
+}
 
 /**
- * Quét cột Ghi chú (hoặc tổ hợp) để nhận diện các nhãn ngoại ngữ ngoài Tiếng Anh
- * (vd: Tiếng Pháp, T.Pháp, Pháp, Tiếng Trung, Tiếng Nhật, Tiếng Hàn, Tiếng Đức, Tiếng Nga...)
+ * Quét cột Ghi chú (hoặc tổ hợp) để nhận diện TẤT CẢ các nhãn ngoại ngữ ngoài Tiếng Anh
+ * (vd: Tiếng Pháp, T.Pháp, Pháp, Tiếng Trung, Tiếng Hoa, Tiếng Nhật, Tiếng Hàn, Tiếng Đức, Tiếng Nga...)
  */
 export function detectNoteForeignLanguages(rawText: string): string[] {
-  const hay = stripAccents(rawText || '');
-  if (!hay) return [];
-  const found: string[] = [];
-  NOTE_LANGUAGE_MATCHERS.forEach(({ subject, patterns }) => {
-    if (patterns.some((re) => re.test(hay))) {
-      found.push(subject);
-    }
-  });
-  return found;
+  return parseStudentNoteTags(rawText || '').otherLanguages;
+}
+
+function getStudentNoteOtherLanguages(
+  student: Student,
+  customNormSet: Set<string>
+): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+  const add = (label: string) => {
+    const key = stripAccents(label);
+    if (!key || key === 'tieng anh' || customNormSet.has(key) || seen.has(key)) return;
+    seen.add(key);
+    result.push(label);
+  };
+  (student.otherLanguages || []).forEach(add);
+  parseStudentNoteTags(student.note || '').otherLanguages.forEach(add);
+  parseStudentNoteTags(student.subjectCombo || '').otherLanguages.forEach(add);
+  return result;
+}
+
+function getStudentNoteExtraSubjects(student: Student): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+  const add = (label: string) => {
+    const key = stripAccents(label);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    result.push(label);
+  };
+  (student.extraSubjects || []).forEach(add);
+  parseStudentNoteTags(student.note || '').extraSubjects.forEach(add);
+  return result;
 }
 
 export function getDetectedNoteForeignLanguagesFromStudents(
@@ -262,14 +234,21 @@ export function getDetectedNoteForeignLanguagesFromStudents(
   excludedCustomSubjects: string[] = []
 ): string[] {
   const excluded = new Set(excludedCustomSubjects.map((s) => stripAccents(s)));
-  const found = new Set<string>();
+  const found = new Map<string, string>();
   (students || []).forEach((s) => {
     if (s.isExempt) return;
-    detectNoteForeignLanguages(s.note || '').forEach((lang) => {
-      if (!excluded.has(stripAccents(lang))) found.add(lang);
+    const langs = [
+      ...(s.otherLanguages || []),
+      ...parseStudentNoteTags(s.note || '').otherLanguages,
+    ];
+    langs.forEach((lang) => {
+      const key = stripAccents(lang);
+      if (key && !excluded.has(key) && !found.has(key)) {
+        found.set(key, lang);
+      }
     });
   });
-  return [...found];
+  return [...found.values()];
 }
 
 function getForeignLanguageShortLabel(subject: string): string {
@@ -281,7 +260,7 @@ function getForeignLanguageShortLabel(subject: string): string {
 }
 
 /**
- * Lấy danh sách môn thực tế 1 học sinh sẽ dự thi (bắt buộc + môn tự chọn + ngoại ngữ từ Ghi chú)
+ * Lấy danh sách môn thực tế 1 học sinh sẽ dự thi (bắt buộc + môn tự chọn + TẤT CẢ ngoại ngữ & môn riêng từ Ghi chú)
  */
 export function getStudentExamSubjects(
   student: Student,
@@ -302,11 +281,12 @@ export function getStudentExamSubjects(
     parseSubjectsList(studentCombo).forEach((sub) => set.add(sub));
   }
 
-  // Luồng A: chỉ áp dụng cho ngoại ngữ ghi trong cột Ghi chú (hoặc dữ liệu cũ có Pháp trong tổ hợp nhưng KHÔNG nằm ở "+ Thêm môn")
+  // Luôn bổ sung TẤT CẢ môn riêng khác từ cột Ghi chú (không return sớm bỏ sót môn thứ 2, thứ 3)
+  getStudentNoteExtraSubjects(student).forEach((sub) => set.add(sub));
+
+  // Luồng A: áp dụng cho TẤT CẢ ngoại ngữ ghi trong cột Ghi chú (không nằm trong "+ Thêm môn")
   if (separateNoteLanguages) {
-    const detected = detectNoteForeignLanguages(`${student.note || ''} ${student.subjectCombo || ''}`).filter(
-      (lang) => !customNormSet.has(stripAccents(lang))
-    );
+    const detected = getStudentNoteOtherLanguages(student, customNormSet);
     if (detected.length > 0) {
       // Tách khỏi danh sách phòng Tiếng Anh (không bao giờ xếp trùng cả 2 phòng)
       set.delete('Tiếng Anh');
@@ -593,9 +573,7 @@ export function generateSubjectRoomPlans(
   const noteForeignLangSet = new Set<string>();
 
   eligible.forEach((st) => {
-    const noteLangs = detectNoteForeignLanguages(`${st.note || ''} ${st.subjectCombo || ''}`).filter(
-      (lang) => !customNormSet.has(stripAccents(lang))
-    );
+    const noteLangs = getStudentNoteOtherLanguages(st, customNormSet);
     if (separateFrench) {
       noteLangs.forEach((lang) => noteForeignLangSet.add(lang));
     }
@@ -669,8 +647,8 @@ export function generateSubjectRoomPlans(
           : baseStartRoom;
 
       // Sắp xếp theo đúng quy tắc Bước 5 (kiểu chia, chiều chia, đa tiêu chí ưu tiên)
-      const dis = prioritizeFloor1 ? gradePool.filter((s) => s.isDisability) : [];
-      const norm = prioritizeFloor1 ? gradePool.filter((s) => !s.isDisability) : gradePool;
+      const dis = prioritizeFloor1 ? gradePool.filter((s) => studentNeedsGroundFloor(s)) : [];
+      const norm = prioritizeFloor1 ? gradePool.filter((s) => !studentNeedsGroundFloor(s)) : gradePool;
 
       const sortGroup = (arr: Student[], bucketTag: string) => {
         if (randomShuffle) {
@@ -1093,10 +1071,17 @@ export function generateAutoSchedule(
     return null;
   };
 
+  // Theo dõi các môn ngoại ngữ ghi chú buộc phải tách sang khung giờ khác vì có HS thi nhiều ngoại ngữ cùng lúc
+  const splitDueToStudentOverlap: string[] = [];
+
   orderedPlans.forEach((plan) => {
     const duration = Math.max(
       15,
-      Math.floor(config.subjectDurations[plan.subject] ?? DEFAULT_SUBJECT_DURATIONS[plan.subject] ?? 45)
+      Math.floor(
+        config.subjectDurations[plan.subject] ??
+          DEFAULT_SUBJECT_DURATIONS[plan.subject] ??
+          (isOtherForeignLanguageLabel(plan.subject) ? 50 : 45)
+      )
     );
     const neededRooms = plan.rooms.length;
     const planRoomNums = plan.rooms.map((rm) => rm.roomNumber);
@@ -1125,8 +1110,9 @@ export function generateAutoSchedule(
           if (engSlotForGrade.studentIds.has(id)) overlap = true;
         });
         const roomCollision = planRoomNums.some((rn) => engSlotForGrade.occupiedRoomNums.has(rn));
-        if (
-          !overlap &&
+        if (overlap) {
+          splitDueToStudentOverlap.push(`${plan.subject} (K${plan.grade})`);
+        } else if (
           !roomCollision &&
           computeFeasibleTiming(engSlotForGrade, duration) !== null
         ) {
@@ -1338,6 +1324,12 @@ export function generateAutoSchedule(
       note: isDeptExamSubject(config, plan.grade, plan.subject) ? 'Đề Sở' : 'Đề trường',
     });
   });
+
+  if (splitDueToStudentOverlap.length > 0) {
+    warnings.push(
+      `Có thí sinh đăng ký nhiều ngoại ngữ/môn riêng cùng lúc nên hệ thống đã tách lịch khác giờ cho ${splitDueToStudentOverlap.join(', ')} để không trùng giờ thi.`
+    );
+  }
 
   // Sắp xếp lại lịch theo Ngày -> Buổi -> Khối -> Giờ bắt đầu
   entries.sort((a, b) => {

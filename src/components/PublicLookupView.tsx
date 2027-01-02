@@ -6,7 +6,6 @@ import {
   type PublicStudentRecord,
 } from '../config/supabase';
 import {
-  DEFAULT_SCHOOL_LOGO_PATH,
   SYSTEM_NAME,
   sanitizeLogoDataUrl,
 } from '../lib/storage';
@@ -169,8 +168,7 @@ export function PublicLookupView({ mode, code }: Props) {
   );
 
   const syncedLogo = sanitizeLogoDataUrl(record?.school_logo);
-  const logoSrc =
-    !logoLoadFailed && syncedLogo ? syncedLogo : DEFAULT_SCHOOL_LOGO_PATH;
+  const logoSrc = !logoLoadFailed && syncedLogo ? syncedLogo : null;
 
   return (
     <div
@@ -185,23 +183,29 @@ export function PublicLookupView({ mode, code }: Props) {
         }`}
       >
         <div className="mb-5 flex items-center gap-3.5">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-[#e0e7ff]">
-            <img
-              src={logoSrc}
-              alt="Logo trường"
-              className="h-11 w-11 object-contain"
-              onError={() => {
-                if (logoSrc !== DEFAULT_SCHOOL_LOGO_PATH) setLogoLoadFailed(true);
-              }}
-            />
-          </div>
+          {logoSrc ? (
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-[#e0e7ff]">
+              <img
+                src={logoSrc}
+                alt="Logo trường"
+                className="h-11 w-11 object-contain"
+                onError={() => setLogoLoadFailed(true)}
+              />
+            </div>
+          ) : null}
           <div className="min-w-0">
             <h1 className="m-0 text-[18px] font-bold leading-snug text-[#0f172a] sm:text-[20px]">
               {mode === 'student' ? 'HỆ THỐNG TRA CỨU PHÒNG THI' : 'TRA CỨU LỊCH COI THI'}
             </h1>
-            <p className="m-0 mt-0.5 text-[13px] text-[#64748b]">
-              {record?.school_name || 'Đang tải thông tin trường...'}
-            </p>
+            {loading ? (
+              <p className="m-0 mt-0.5 text-[13px] text-[#64748b]">
+                Đang tải thông tin...
+              </p>
+            ) : record?.school_name ? (
+              <p className="m-0 mt-0.5 text-[13px] text-[#64748b]">
+                {record.school_name}
+              </p>
+            ) : null}
             {record?.exam_name ? (
               <p className="m-0 mt-1 text-[13px] font-semibold text-[#084298]">
                 {record.exam_name}

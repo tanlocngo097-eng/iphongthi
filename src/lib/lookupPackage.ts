@@ -1,12 +1,12 @@
 import JSZip from 'jszip';
 import type { ExamState, FloorMapFileKind, FloorMapSheetPreview, Room } from '../types/exam';
 import {
-  DEFAULT_SCHOOL_LOGO_PATH,
   SYSTEM_NAME,
   buildGradeScheduleJSON,
   computeEndTime,
   formatSessionLabel,
   parseSubjectsList,
+  sanitizeLogoDataUrl,
   type GradeScheduleMap,
 } from './storage';
 import { getSafeFloorMapArchiveName, hasActiveFloorMap } from './floorMap';
@@ -314,8 +314,8 @@ export function buildLookupDataPayload(
       schoolYear: state.meta.schoolYear || '',
       examDate: state.meta.examDate || '',
       location: state.meta.location || '',
-      hasCustomLogo: Boolean(state.meta.schoolLogoDataUrl),
-      logoFile: 'logo.png',
+      hasCustomLogo: Boolean(sanitizeLogoDataUrl(state.meta.schoolLogoDataUrl)),
+      logoFile: sanitizeLogoDataUrl(state.meta.schoolLogoDataUrl) ? 'logo.png' : '',
     },
     schedule,
     sessions,
@@ -1843,8 +1843,10 @@ function buildStudentHtmlDocument(
   state: ExamState,
   options: { inlinePayload?: LookupDataPayload; logoSrc: string; includeCrossLink?: boolean }
 ): string {
-  const school = escapeHtml(state.meta.school || 'TRƯỜNG THPT');
-  const examName = escapeHtml(state.meta.examName || 'KỲ THI');
+  const schoolRaw = (state.meta.school || '').trim();
+  const examRaw = (state.meta.examName || '').trim();
+  const school = escapeHtml(schoolRaw);
+  const examName = escapeHtml(examRaw);
   const styleTag = options.inlinePayload
     ? `<style>${STUDENT_CSS}</style>`
     : `<link rel="stylesheet" href="./style.css" />`;
@@ -1854,22 +1856,23 @@ function buildStudentHtmlDocument(
   const crossLink = options.includeCrossLink
     ? `<div class="portal-links"><a href="./giao-vien.html">Chuyển sang trang tra cứu lịch coi thi (Giáo viên) →</a></div>`
     : '';
+  const logoHtml = options.logoSrc
+    ? `<div class="logo"><img src="${escapeHtml(options.logoSrc)}" alt="Logo trường" /></div>`
+    : '';
 
   return `<!doctype html>
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>HỆ THỐNG TRA CỨU PHÒNG THI - ${school}</title>
+    <title>HỆ THỐNG TRA CỨU PHÒNG THI${school ? ` - ${school}` : ''}</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     ${styleTag}
   </head>
   <body>
     <div class="app">
       <div class="header">
-        <div class="logo">
-          <img src="${escapeHtml(options.logoSrc)}" alt="Logo trường" />
-        </div>
+        ${logoHtml}
         <div class="title">
           <h1>HỆ THỐNG TRA CỨU PHÒNG THI</h1>
           <p id="schoolName">${school}</p>
@@ -1899,8 +1902,10 @@ function buildTeacherHtmlDocument(
   state: ExamState,
   options: { inlinePayload?: LookupDataPayload; logoSrc: string; includeCrossLink?: boolean }
 ): string {
-  const school = escapeHtml(state.meta.school || 'TRƯỜNG THPT');
-  const examName = escapeHtml(state.meta.examName || 'KỲ THI');
+  const schoolRaw = (state.meta.school || '').trim();
+  const examRaw = (state.meta.examName || '').trim();
+  const school = escapeHtml(schoolRaw);
+  const examName = escapeHtml(examRaw);
   const styleTag = options.inlinePayload
     ? `<style>${TEACHER_CSS}</style>`
     : `<link rel="stylesheet" href="./teacher.css" />`;
@@ -1910,22 +1915,23 @@ function buildTeacherHtmlDocument(
   const crossLink = options.includeCrossLink
     ? `<div class="portal-links"><a href="./index.html">← Quay lại trang tra cứu phòng thi (Học sinh)</a></div>`
     : '';
+  const logoHtml = options.logoSrc
+    ? `<div class="logo"><img src="${escapeHtml(options.logoSrc)}" alt="Logo trường" /></div>`
+    : '';
 
   return `<!doctype html>
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TRA CỨU LỊCH COI THI - ${school}</title>
+    <title>TRA CỨU LỊCH COI THI${school ? ` - ${school}` : ''}</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     ${styleTag}
   </head>
   <body>
     <div class="app">
       <div class="header">
-        <div class="logo">
-          <img src="${escapeHtml(options.logoSrc)}" alt="Logo trường" />
-        </div>
+        ${logoHtml}
         <div class="title">
           <h1>TRA CỨU LỊCH COI THI</h1>
           <p id="schoolName">${school}</p>
@@ -1957,15 +1963,7 @@ function buildTeacherHtmlDocument(
 }
 
 function resolvePreviewLogoSrc(state: ExamState): string {
-  if (state.meta.schoolLogoDataUrl) return state.meta.schoolLogoDataUrl;
-  if (typeof window !== 'undefined' && window.location?.href) {
-    try {
-      return new URL(DEFAULT_SCHOOL_LOGO_PATH, window.location.href).href;
-    } catch {
-      return DEFAULT_SCHOOL_LOGO_PATH;
-    }
-  }
-  return DEFAULT_SCHOOL_LOGO_PATH;
+  return sanitizeLogoDataUrl(state.meta.schoolLogoDataUrl) || '';
 }
 
 export function buildLookupPackageFiles(state: ExamState): {
@@ -1983,17 +1981,18 @@ export function buildLookupPackageFiles(state: ExamState): {
   };
 } {
   const dataPayload = buildLookupDataPayload(state);
+  const logoSrc = sanitizeLogoDataUrl(state.meta.schoolLogoDataUrl) ? './logo.png' : '';
   return {
     dataPayload,
     files: {
       'index.html': buildStudentHtmlDocument(state, {
-        logoSrc: './logo.png',
+        logoSrc,
         includeCrossLink: true,
       }),
       'style.css': STUDENT_CSS,
       'script.js': STUDENT_JS,
       'giao-vien.html': buildTeacherHtmlDocument(state, {
-        logoSrc: './logo.png',
+        logoSrc,
         includeCrossLink: true,
       }),
       'teacher.css': TEACHER_CSS,
@@ -2061,20 +2060,11 @@ export async function downloadLookupPackageZip(state: ExamState): Promise<string
     }
   }
 
-  // Đóng gói kèm logo.png (ảnh tải lên hoặc logo mặc định)
-  if (state.meta.schoolLogoDataUrl) {
-    const bytes = dataUrlToUint8Array(state.meta.schoolLogoDataUrl);
+  // Đóng gói kèm logo.png chỉ khi giáo viên có tải logo trường
+  const customLogo = sanitizeLogoDataUrl(state.meta.schoolLogoDataUrl);
+  if (customLogo) {
+    const bytes = dataUrlToUint8Array(customLogo);
     if (bytes) zip.file('logo.png', bytes);
-  } else {
-    try {
-      const resp = await fetch(DEFAULT_SCHOOL_LOGO_PATH);
-      if (resp.ok) {
-        const arrBuf = await resp.arrayBuffer();
-        zip.file('logo.png', arrBuf);
-      }
-    } catch {
-      // Ignore if offline or logo unavailable
-    }
   }
 
   const blob = await zip.generateAsync({ type: 'blob' });

@@ -26,6 +26,9 @@ export interface Student {
   note: string;
   isExempt: boolean;
   isDisability: boolean;
+  needsGroundFloor?: boolean;
+  otherLanguages?: string[];
+  extraSubjects?: string[];
   roomId: string;
   sbd: string;
 }

@@ -8,7 +8,6 @@ import {
   saveExamLookupToSupabase,
 } from '../config/supabase';
 import {
-  DEFAULT_SCHOOL_LOGO_PATH,
   resizeImageDataUrl,
   sanitizeLogoDataUrl,
 } from '../lib/storage';
@@ -33,8 +32,7 @@ export function Step6DataSummary({ state, onNotify, onGoStep }: Props) {
   );
 
   const customLogo = sanitizeLogoDataUrl(state.meta.schoolLogoDataUrl);
-  const logoSrc =
-    customLogo && customLogo !== failedLogoSrc ? customLogo : DEFAULT_SCHOOL_LOGO_PATH;
+  const logoSrc = customLogo && customLogo !== failedLogoSrc ? customLogo : null;
 
   const handleGenerateLinks = async () => {
     if (saving) return;
@@ -169,16 +167,16 @@ export function Step6DataSummary({ state, onNotify, onGoStep }: Props) {
                   rel="noopener noreferrer"
                   className="flex min-h-[58px] min-w-0 flex-1 items-center gap-3 overflow-hidden rounded-xl border border-[var(--border)] bg-white px-3.5 py-2 shadow-sm transition-all hover:border-[var(--primary-line)] hover:shadow-md"
                 >
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#e0e7ff]">
-                    <img
-                      src={logoSrc}
-                      alt="Logo trường"
-                      className="h-7 w-7 object-contain"
-                      onError={() => {
-                        if (logoSrc !== DEFAULT_SCHOOL_LOGO_PATH) setFailedLogoSrc(logoSrc);
-                      }}
-                    />
-                  </div>
+                  {logoSrc ? (
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#e0e7ff]">
+                      <img
+                        src={logoSrc}
+                        alt="Logo trường"
+                        className="h-7 w-7 object-contain"
+                        onError={() => setFailedLogoSrc(logoSrc)}
+                      />
+                    </div>
+                  ) : null}
                   <div className="min-w-0 flex-1 text-left">
                     <div className="text-[14px] font-bold text-[#0f172a]">
                       {item.label}

@@ -12,8 +12,8 @@ import {
 } from '../lib/subjectRooms';
 import {
   DEFAULT_GRADE_SHIFTS,
-  DEFAULT_SCHOOL_LOGO_PATH,
   resizeLogoFileToDataUrl,
+  sanitizeLogoDataUrl,
 } from '../lib/storage';
 import { stripAccents } from '../lib/utils';
 
@@ -258,6 +258,7 @@ export function Step3ScheduleConfig({ state, updateState, onNotify, onGoStep }: 
             <input
               type="text"
               className="form-control form-control-sm"
+              placeholder="vd: KIỂM TRA CUỐI KỲ I"
               value={meta.examName}
               onChange={(e) =>
                 updateState((prev) => ({
@@ -273,6 +274,7 @@ export function Step3ScheduleConfig({ state, updateState, onNotify, onGoStep }: 
               <input
                 type="text"
                 className="form-control form-control-sm flex-1"
+                placeholder="vd: TRƯỜNG THPT ..."
                 value={meta.school}
                 onChange={(e) =>
                   updateState((prev) => ({
@@ -281,34 +283,54 @@ export function Step3ScheduleConfig({ state, updateState, onNotify, onGoStep }: 
                   }))
                 }
               />
-              <img
-                src={meta.schoolLogoDataUrl || DEFAULT_SCHOOL_LOGO_PATH}
-                alt="Logo"
-                className="h-8 w-8 shrink-0 rounded border border-[var(--border)] bg-white object-contain"
-              />
-              <button
-                type="button"
-                className="btn btn-sm px-2"
-                title="Đổi logo trường"
-                onClick={() => logoInputRef.current?.click()}
-              >
-                <ImagePlus className="h-3.5 w-3.5" />
-              </button>
-              {meta.schoolLogoDataUrl && (
-                <button
-                  type="button"
-                  className="btn btn-sm px-2"
-                  title="Về logo mặc định"
-                  onClick={() =>
-                    updateState((prev) => ({
-                      ...prev,
-                      meta: { ...prev.meta, schoolLogoDataUrl: '' },
-                    }))
-                  }
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                </button>
-              )}
+              {(() => {
+                const customLogo = sanitizeLogoDataUrl(meta.schoolLogoDataUrl);
+                if (customLogo) {
+                  return (
+                    <>
+                      <img
+                        src={customLogo}
+                        alt="Logo trường"
+                        className="h-8 w-8 shrink-0 rounded border border-[var(--border)] bg-white object-contain"
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-sm px-2"
+                        title="Đổi logo trường"
+                        aria-label="Đổi logo trường"
+                        onClick={() => logoInputRef.current?.click()}
+                      >
+                        <ImagePlus className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm px-2"
+                        title="Xóa logo trường"
+                        aria-label="Xóa logo trường"
+                        onClick={() =>
+                          updateState((prev) => ({
+                            ...prev,
+                            meta: { ...prev.meta, schoolLogoDataUrl: '' },
+                          }))
+                        }
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  );
+                }
+                return (
+                  <button
+                    type="button"
+                    className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded border border-dashed border-[#94a3b8] bg-[#f8fafc] text-[#64748b] transition-colors hover:border-[var(--primary)] hover:bg-[#eff6ff] hover:text-[var(--primary)]"
+                    title="Tải logo trường"
+                    aria-label="Tải logo trường"
+                    onClick={() => logoInputRef.current?.click()}
+                  >
+                    <ImagePlus className="h-4 w-4" />
+                  </button>
+                );
+              })()}
               <input
                 ref={logoInputRef}
                 type="file"
